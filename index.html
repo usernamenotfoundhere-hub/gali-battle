@@ -31,6 +31,12 @@ h3{margin:0;font-size:20px}
 .shop button{width:270px;padding:7px;font-size:13px}
 .shop button:disabled{opacity:.45}
 .half.top{transform:none}#menu{overflow:auto}.half{min-height:max-content}
+.mid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 20px}
+.mid button{padding:13px}
+.mid #go{grid-column:1/-1;grid-row:1}
+.online{margin:4px 14px 10px;padding:12px;border:1px solid #454a59;border-radius:14px}
+.online b,.online #host{grid-column:1/-1;text-align:center}
+#menu{overflow:auto}.half{min-height:max-content;padding:10px 0}
 </style>
 </head>
 <body>
@@ -40,8 +46,8 @@ h3{margin:0;font-size:20px}
 <div class="money" id="m1"></div><button class="up" id="u1">Upgrade</button><div class="shop" id="h1"></div>
 <div class="pick"><button id="a1" aria-label="Previous vehicle">‹</button><canvas id="v1" width="300" height="180"></canvas><button id="b1" aria-label="Next vehicle">›</button></div>
 <h3 id="n1"></h3><p id="d1"></p><div class="stats" id="s1"></div></div>
-<div style="display:flex;gap:6px;justify-content:center;padding:4px"><button id="ai">2 Players</button><button id="go">Start (first to 3)</button><button id="how">Help</button></div>
-<div style="display:flex;gap:6px;justify-content:center;padding:4px"><button id="host">Create room</button><input id="code" inputmode="numeric" maxlength="4" placeholder="Code" style="width:64px;font-size:16px;text-align:center"><button id="join">Join</button></div><div id="net" style="text-align:center;font-size:13px;color:#ffd34d">Online: one creates a room, the other joins</div>
+<div class="mid"><button id="ai">2 Players</button><button id="go">Start (first to 3)</button><button id="how">Help</button></div>
+<div class="mid online"><b>Play on two devices</b><button id="mode" style="grid-column:1/-1">Online: 1 v 1</button><button id="host">Create room</button><input id="code" inputmode="numeric" maxlength="4" placeholder="Code" style="min-width:0;font-size:18px;text-align:center;border-radius:10px"><button id="join">Join</button></div><div id="net" style="text-align:center;font-size:13px;color:#ffd34d">Online: one creates a room, the other joins</div>
 <div id="help" style="display:none;position:fixed;inset:0;background:#171a22;z-index:5;overflow:auto;padding:24px;font-size:15px;line-height:1.5;touch-action:pan-y"><h2>How to play</h2>
 <p style="height:auto"><b>Keyboard:</b> WASD or arrows move, Space fires, E in/out/board, G guard, R deck, U upgrade, 1–5 buy in a shop.<br><b>Goal:</b> defeat your opponent 3 times.<br><b>Stick:</b> drive or walk. <b>Fire:</b> shoot.<br><b>Out / In:</b> leave your vehicle, or take a parked or road car.<br><b>Board / Leave:</b> get on a ship near you, or go ashore.<br><b>Guard:</b> place a bought guard to claim land.<br><b>Shops:</b> yellow circles in the city and military base.<br><b>Power-ups:</b> + health, » speed, ★ damage, ◆ shield, ₹ money.<br><b>Treasure Island:</b> far right of the map. Heavy guards, big chests.<br><b>Danger:</b> trains, and guards in enemy land.</p><button id="close">Close</button></div>
 <div class="half " style="--c:#e0453a"><h2>Red player</h2>
@@ -70,15 +76,21 @@ const V=[
  const dmg=Math.round(3500*(1+(95-sp)/200)/hp*cd/(multi>1?multi*.75:1));
  V.push({n,b,w,l,hp,sp,cd,multi,deco,dmg,bs:240+k*7%70,r:Math.round(w*.6),ammo:k,d:b+' class, '+(multi>1?multi+'-way shot':'single shot')});
 });
-const COL=['#e0453a','#2f6fe0'],W=360,WW=5400,LW=1500,QX=1640,BX=3300,BE=4100,IX=4700,BH=2100;
+const COL=['#e0453a','#2f6fe0','#2fae5a'],W=360,WW=5400,LW=1500,QX=1640,BX=3300,BE=4100,IX=4700,BH=2100;
 let fx=[],net=null;
-const mi=()=>net==='join'?1:0,solo=()=>ai||!!net,L=i=>!net&&!!i;
+const mi=()=>net==='join'?N-1:0,solo=()=>ai||net==='join'||(net==='host'&&N===2),L=i=>!solo()&&i===1;
+let N=2,team=[0,1],mode=0;
+const NAMES=['Red','Blue','Green'],pairs=()=>P.flatMap((a,i)=>P.slice(i+1).map(b=>[a,b]));
+const enemies=i=>P.filter(q=>team[q.i]!==team[i]);
+const foe=i=>enemies(i).sort((a,b)=>Math.hypot(a.x-P[i].x,a.y-P[i].y)-Math.hypot(b.x-P[i].x,b.y-P[i].y))[0];
+const spot=i=>({x:vr[i===0?0:i===1?vr.length-1:1]+50,y:i?100:M-100,a:i?Math.PI/2:-Math.PI/2});
 const cv=document.getElementById('c');let g=cv.getContext('2d');const menu=document.getElementById('menu');
 let H,M,S,K,bg=document.createElement('canvas'),walls=[],hos,P,shots,cars,score,state='menu',msg='',wait=0,pick=[0,4];
 
 const UP=[['Armour','+10% health',3,80],['Engine','+7% speed',3,80],['Guns','+8% damage',3,100],['Start shield','5 s shield each round',1,150],['Repair kit','slow self-repair',1,200]];
 let bank=[0,1].map(()=>({c:100,l:[0,0,0,0,0]}));
-try{const d=JSON.parse(localStorage.getItem('gali-bank'));if(d&&d.length===2)bank=d}catch(e){}
+try{const d=JSON.parse(localStorage.getItem('gali-bank'));if(d&&d.length>=2)bank=d}catch(e){}
+bank[2]=bank[2]||{c:100,l:[0,0,0,0,0]};
 const save=()=>{try{localStorage.setItem('gali-bank',JSON.stringify(bank))}catch(e){}};
 function shop(i,open){
  const box_=document.getElementById('h'+i),b=bank[i];box_.style.display=open?'flex':'none';box_.innerHTML='';
@@ -231,7 +243,7 @@ let guards=[],parked=[],loot=[];
 const GOODS=[['Repair',60],['Shield',80],['Damage',80],['Speed',50],['Guard',100]];
 const shops=()=>[{x:vr[1]+50,y:hr[0]+40,n:'City Shop'},{x:BX+200,y:2000,n:'Base Shop'}];
 const inShop=p=>p.boat===null&&shops().some(s=>Math.hypot(s.x-p.x,s.y-p.y)<60);
-const slot=(p,k)=>({x:L(p.i)?324-k*72:36+k*72,y:L(p.i)?135:H-135});
+const slot=(p,k)=>({x:L(p.i)?324-k*72:36+k*72,y:L(p.i)?215:H-215});
 function buy(p,k){
  const b=bank[p.i],cost=GOODS[k][1];if(b.c<cost||(k===0&&p.hp>=p.v.hp))return;
  b.c-=cost;if(k===4)b.g=(b.g||0)+1;else if(k===0)p.hp=p.v.hp;else p[['','shield','power','fast'][k]]=10;save();sound(900,.25,.07);
@@ -245,7 +257,7 @@ function drawMan(x,y,a,c,up){
 }
 const DRIVE=['Taxi','Jeep','Pickup','Police jeep'];
 function shipNear(p){
- return ships.findIndex((b,k)=>{if(k===p.boat||k===P[1-p.i].boat)return false;
+ return ships.findIndex((b,k)=>{if(k===p.boat||P.some(q=>q!==p&&q.boat===k))return false;
   const c=Math.cos(b.a),n=Math.sin(b.a),t=Math.max(-BT[k].l/2,Math.min(BT[k].l/2,(p.x-b.x)*c+(p.y-b.y)*n));
   return Math.hypot(p.x-b.x-c*t,p.y-b.y-n*t)-BT[k].w/2<(p.boat===null?110:60)});
 }
@@ -303,7 +315,7 @@ const SIGHT=190,mine=i=>guards.filter(n=>n.own===i).length;
 function respawn(p){
  if(p.boat!==null){const k=p.boat,b=ships[k];b.hp=BT[k].hp;b.lv=0;b.crew=[];p.deck=null;b.x=k<4?QX+185+BT[k].l/6:b.x;}
  const v=build(p.i);
- Object.assign(p,{v,hp:v.hp,x:vr[p.i?vr.length-1:0]+50,y:p.i?100:M-100,a:p.i?Math.PI/2:-Math.PI/2,vx:0,vy:0,boat:null,skip:null,left:false,foot:MAN.hp,shield:3,fast:0,power:0,flash:0,cd:0});
+ Object.assign(p,{v,hp:v.hp,...spot(p.i),vx:0,vy:0,boat:null,skip:null,left:false,foot:MAN.hp,shield:3,fast:0,power:0,flash:0,cd:0});
 }
 function place(p){
  const b=bank[p.i];
@@ -340,11 +352,11 @@ function units(){
  return out;
 }
 function foeFor(x,y,own,range){
- const e=P[1-own];let best=null,d=range;
- for(const u of [e,...units().filter(u=>u.own!==own)]){const q=Math.hypot(u.x-x,u.y-y);if(q<d){d=q;best=u}}
+ let best=null,d=range;
+ for(const u of [...enemies(own),...units().filter(u=>team[u.own]!==team[own])]){const q=Math.hypot(u.x-x,u.y-y);if(q<d){d=q;best=u}}
  return best;
 }
-function guardShot(x,y,a,own,d,v){shots.push({x:x+Math.cos(a)*14,y:y+Math.sin(a)*14,vx:Math.cos(a)*v,vy:Math.sin(a)*v,o:-1,to:1-own,n:'Auto',d});sound(380,.07,.02)}
+function guardShot(x,y,a,own,d,v){shots.push({x:x+Math.cos(a)*14,y:y+Math.sin(a)*14,vx:Math.cos(a)*v,vy:Math.sin(a)*v,o:-1,to:1,own,n:'Auto',d});sound(380,.07,.02)}
 function shipStep(t){
  ships.forEach((b,k)=>{const cap=P.find(p=>p.boat===k);
   if(!cap)b.hp=Math.min(shipV(k).hp,b.hp+t);
@@ -358,9 +370,11 @@ function drawCrew(){
   if(b.lv){g.fillStyle='#ffd34d';g.font='700 14px system-ui';g.textAlign='center';g.fillText('★'.repeat(b.lv),x.x,x.y+BT[k].l/2+18)}
   if(cap&&cap.deck){const at=onShip(cap,cap.deck);circle(at.x,at.y,13,'#ffffff55');drawMan(at.x,at.y,cap.deck.a,COL[cap.i])}});
 }
+const BX4=[[318,148],[260,148],[42,148],[100,148]];
+const btnAt=(p,k)=>{const[x,y]=BX4[k];return{x:p.i?360-x:x,y:p.i?y:H-y}};
 function spawn(forced){
  seed=typeof forced==='number'?forced:1+Math.floor(Math.random()*1e9);makeMap();
- P=[0,1].map(i=>{const v=build(i);return{i,v,x:vr[i?vr.length-1:0]+50,y:i?100:M-100,a:i?Math.PI/2:-Math.PI/2,hp:v.hp,cd:0,sx:0,sy:0,stick:null,fire:null}});
+ P=[...Array(N).keys()].map(i=>{const v=build(i);return{i,v,...spot(i),hp:v.hp,cd:0,sx:0,sy:0,stick:null,fire:null}});
  shots=[];fx=[];atlas=[null,null];touches.clear();ships=BT.map((b,k)=>k<4?{x:QX+185+b.l/6,y:[.14,.38,.62,.86][k]*M,a:0,hp:b.hp}:{x:[2250,2750,2350,2800][k-4],y:M*[.2,.4,.68,.84][k-4],a:-Math.PI/2,hp:b.hp});ships.forEach(b=>Object.assign(b,{lv:0,crew:[]}));
   guards=[];parked=[];loot=[];PRIZE.forEach((name,k)=>{const y=230+k*330,v=V.find(q=>q.n===name);guards.push({x:BX+200,y,hp:60,cd:1,a:Math.PI,by:null});parked.push({v,x:BX+285,y,a:-Math.PI/2,hp:v.hp,lock:-1,g:k})});
  for(let k=0;k<10;k++)guards.push({x:IX+210+(k%2)*300,y:850+Math.floor(k/2)*200,hp:150,cd:1,a:Math.PI,by:null,dmg:10});
@@ -398,7 +412,7 @@ function step(t){
  cars.forEach(c=>{c.y+=c.s*t;if(c.y>M+20)c.y=-20;if(c.y<-20)c.y=M+20});
  if(wait>0){wait-=t;return}
  for(const p of P){
-  let v=p.v;const e=P[1-p.i],m=Math.min(1,Math.hypot(p.sx,p.sy)),ea=Math.atan2(e.y-p.y,e.x-p.x),far=Math.hypot(e.x-p.x,e.y-p.y);
+  let v=p.v;const e=foe(p.i),m=Math.min(1,Math.hypot(p.sx,p.sy)),ea=Math.atan2(e.y-p.y,e.x-p.x),far=Math.hypot(e.x-p.x,e.y-p.y);
   let goal=null;
   if(p.deck){const D=p.deck;if(m>.15){D.u=Math.max(-v.l*.4,Math.min(v.l*.4,D.u+(p.sx*Math.cos(p.a)+p.sy*Math.sin(p.a))*55*t));D.w=Math.max(-v.w*.32,Math.min(v.w*.32,D.w+(p.sy*Math.cos(p.a)-p.sx*Math.sin(p.a))*55*t));D.a=Math.atan2(p.sy,p.sx)}}
   else if(m>.15){
@@ -439,7 +453,7 @@ function step(t){
  items.forEach(it=>it.wait-=t);
  loot=loot.filter(c=>{const p=P.find(p=>p.boat===null&&Math.hypot(p.x-c.x,p.y-c.y)<p.v.r+18);if(!p)return true;bank[p.i].c+=c.c;if(c.c>999){p.hp=p.v.hp;p.power=15}save();sound(900,.6,.09);return false});
  if(ai)think(t);shipStep(t);guardStep(t);trainStep(t);P.forEach(p=>{p.train-=t;trainHit(p)});
- const a=P[0],b=P[1],ma=a.v.hp,mb=b.v.hp;
+ for(const[a,b]of pairs()){const ma=a.v.hp,mb=b.v.hp;
  for(const c of parts(a))for(const d of parts(b)){
   const dx=d.x-c.x,dy=d.y-c.y,L=Math.hypot(dx,dy),o=c.r+d.r-L;
   if(o<=0||!L)continue;const nx=dx/L,ny=dy/L,wa=mb/(ma+mb),wb=1-wa;
@@ -448,31 +462,31 @@ function step(t){
   if(rel<0){const j=-1.4*rel;a.vx-=nx*j*wa;a.vy-=ny*j*wa;b.vx+=nx*j*wb;b.vy+=ny*j*wb;
    if(rel<-70&&a.hit<=0){a.hit=.3;hurt(a,-rel*.09*wa*2);hurt(b,-rel*.09*wb*2);boom(c.x+nx*c.r,c.y+ny*c.r,8,'#ffe08a');sound(80,.2,.1)}}
  }
+}
  const heavy=shots.filter(s=>s.big);
  shots=shots.filter(s=>{
   s.x+=s.vx*t;s.y+=s.vy*t;
   if(s.x<0||s.x>WW||s.y<0||s.y>M)return false;
   if(walls.some(w=>s.x>w.x&&s.x<w.x+w.w&&s.y>w.y&&s.y<w.y+w.h)||(inTrain(s.x,0)&&Math.abs(s.y-rail-40)<27)||cars.some(c=>Math.abs(s.x-c.x)<8&&Math.abs(s.y-c.y)<13)){boom(s.x,s.y,3,'#ccc');return false}
   const hit=p=>parts(p).some(c=>Math.hypot(c.x-s.x,c.y-s.y)<c.r+3);
-  const from=s.to===undefined?s.o:1-s.to;
-  if(from>=0){const u=units().find(u=>u.own!==from&&Math.hypot(u.x-s.x,u.y-s.y)<12);if(u){u.c.hp-=s.d;boom(s.x,s.y,6,'#ff8a2a');return false}}
-  if(s.o<0){const who=s.to===undefined?P.find(hit):hit(P[s.to])?P[s.to]:null;if(who){hurt(who,s.d);boom(s.x,s.y,5,'#ff8a2a');return false}return true}
-  const gd=guards.find(n=>n.hp>0&&n.own!==s.o&&Math.hypot(n.x-s.x,n.y-s.y)<13);
+  const from=s.to===undefined?s.o:s.own;
+  if(from>=0){const u=units().find(u=>team[u.own]!==team[from]&&Math.hypot(u.x-s.x,u.y-s.y)<12);if(u){u.c.hp-=s.d;boom(s.x,s.y,6,'#ff8a2a');return false}}
+  if(s.o<0){const who=s.to===undefined?P.find(hit):enemies(s.own).find(hit);if(who&&s.to!==undefined)who.by=team[s.own];if(who){hurt(who,s.d);boom(s.x,s.y,5,'#ff8a2a');return false}return true}
+  const gd=guards.find(n=>n.hp>0&&(n.own===undefined||team[n.own]!==team[s.o])&&Math.hypot(n.x-s.x,n.y-s.y)<13);
   if(gd){gd.hp-=s.d;boom(s.x,s.y,6,'#ff8a2a');return false}
-  const e=P[1-s.o];
-  if(parts(e).some(c=>Math.hypot(c.x-s.x,c.y-s.y)<c.r+3)){if(e.shield<=0){e.hp-=s.d;e.flash=.25;bank[s.o].c+=s.d/2;navigator.vibrate&&navigator.vibrate(25)}sound(e.hp>0?200:110,e.hp>0?.1:.7,e.hp>0?.07:.2);boom(s.x,s.y,e.hp>0?7:40,'#ff8a2a');if(e.hp<=0){const q=bg.getContext('2d');q.fillStyle='#1116';q.beginPath();q.arc(e.x,e.y,28,0,7);q.fill();boom(e.x,e.y,25,'#444a')}return false}
+  const e=enemies(s.o).find(hit);if(!e)return true;
+  if(parts(e).some(c=>Math.hypot(c.x-s.x,c.y-s.y)<c.r+3)){if(e.shield<=0){e.by=team[s.o];e.hp-=s.d;e.flash=.25;bank[s.o].c+=s.d/2;navigator.vibrate&&navigator.vibrate(25)}sound(e.hp>0?200:110,e.hp>0?.1:.7,e.hp>0?.07:.2);boom(s.x,s.y,e.hp>0?7:40,'#ff8a2a');if(e.hp<=0){const q=bg.getContext('2d');q.fillStyle='#1116';q.beginPath();q.arc(e.x,e.y,28,0,7);q.fill();boom(e.x,e.y,25,'#444a')}return false}
   return true;
  });
  for(const s of heavy){if(shots.includes(s)||s.x<0||s.x>WW||s.y<0||s.y>M)continue;
   boom(s.x,s.y,22,'#ff9a2a');boom(s.x,s.y,8,'#fff3b0');sound(60,.45,.16);
   P.forEach(p=>{const q=Math.hypot(p.x-s.x,p.y-s.y);if(q<520){p.shake=Math.max(p.shake||0,.35*(1-q/700));navigator.vibrate&&navigator.vibrate(30)}})}
  const dead=P.map(p=>p.hp<=0);
- if(dead[0]||dead[1]){
-  if(dead[0]&&dead[1])msg='Both down';
-  else{const win=dead[0]?1:0;score[win]++;msg=(win?'Blue':'Red')+(score[win]>2?' wins the match!':' scores')}
-  bank.forEach((b,i)=>b.c+=20+(dead[1-i]&&!dead[i]?50:0));save();
-  if(Math.max(...score)>2){state='over';setTimeout(()=>{state='menu';menu.style.display='flex';shop(0,false);shop(1,false)},2200)}
-  else{P.forEach((p,i)=>{if(dead[i])respawn(p)});shots=[];note=2}
+ if(dead.some(Boolean)){
+  msg='';P.forEach((p,k)=>{if(!dead[k])return;const t=p.by??team[foe(k).i];score[t]=(score[t]||0)+1;const who=team.indexOf(t);
+   msg=(N===3&&team[1]===0&&t===0?'Red + Blue':NAMES[who])+(score[t]>2?' wins the match!':' scores');bank.forEach((b,m)=>{if(m<N)b.c+=team[m]===t?70:20})});save();
+  if(Math.max(...score.map(v=>v||0))>2){state='over';setTimeout(()=>{state='menu';menu.style.display='flex';shop(0,false);shop(1,false)},2200)}
+  else{P.forEach((p,k)=>{if(dead[k]){respawn(p);p.by=null}});shots=[];note=2}
  }
 }
 const TL=678;
@@ -606,7 +620,7 @@ function draw(){
  if(!P)return;
  const h=H/2;g.setTransform(K,0,0,K,0,0);box(0,0,W,H,'#23262f');
  for(const me of P){
-  if(solo()&&me.i!==mi())continue;const h=solo()?H:H/2;
+  if(solo()?me.i!==mi():me.i>1)continue;const h=solo()?H:H/2;
   const i=me.i,cx=Math.max(W/2,Math.min(WW-W/2,me.x)),cy=Math.max(h/2,Math.min(M-h/2,me.y));
   g.save();g.beginPath();g.rect(0,solo()||i?0:h,W,h);g.clip();
   g.translate(W/2,solo()?H/2:i?h/2:h*1.5);if(L(i))g.rotate(Math.PI);g.translate(-cx,-cy);
@@ -642,12 +656,12 @@ function draw(){
    if(dark>.1){circle(s.x,s.y,13*big,'rgba(255,140,40,.3)');circle(s.x,s.y,4*big,'rgba(255,250,220,.95)')}}
   g.globalCompositeOperation='source-over';
   if(rain){box(cx-W/2,cy-h/2,W,h,'#1b2a4433');for(let k=0;k<45;k++)box(cx-W/2+(k*83)%W,cy-h/2+(k*131+clock*520)%h,1,11,'#cfe4ff88')}
-  const e=P[1-i],a=Math.atan2(e.y-me.y,e.x-me.x);
+  const e=foe(i),a=Math.atan2(e.y-me.y,e.x-me.x);
   if(Math.hypot(e.x-me.x,e.y-me.y)>150)circle(me.x+Math.cos(a)*50,me.y+Math.sin(a)*50,5,COL[e.i]);
   g.restore();
  }
  for(const p of P){
-  if(solo()&&p.i!==mi())continue;const h=solo()?H:H/2;
+  if(solo()?p.i!==mi():p.i>1)continue;const h=solo()?H:H/2;
   const d=L(p.i)?-1:1,c=COL[p.i],q=pad(p.i);
   g.save();g.translate(W/2,solo()?H/2:L(p.i)?h/2:h*1.5);if(L(p.i))g.rotate(Math.PI);
   if(p.flash>0){g.strokeStyle='rgba(255,40,40,'+p.flash*2.5+')';g.lineWidth=14;g.strokeRect(-180,-h/2,360,h)}
@@ -656,7 +670,7 @@ function draw(){
   round(-164,top+22,106,10,5,'#000');const hp=Math.max(0,p.hp/p.v.hp);if(hp>0)round(-164,top+22,Math.max(10,106*hp),10,5,hp>.35?c:'#ffb020');
   text(Math.ceil(Math.max(0,p.hp)),-111,top+38,0,9);
   round(62,top,112,32,10,'#12141bdd');
-  for(let k=0;k<3;k++){circle(78+k*18,top+16,6,k<score[p.i]?c:'#444a58');circle(130+k*14,top+16,4,k<score[1-p.i]?COL[1-p.i]:'#444a58')}
+  for(let k=0;k<3;k++){circle(78+k*18,top+16,6,k<(score[team[p.i]]||0)?c:'#444a58');circle(130+k*14,top+16,4,k<(score[team[foe(p.i).i]]||0)?COL[foe(p.i).i]:'#444a58')}
   round(62,top+36,112,24,8,'#12141bdd');text('₹'+Math.floor(bank[p.i].c),118,top+48,0,13);
   [['fast','Speed','#1e9be0'],['power','Damage','#e0453a'],['shield','Shield','#8b5cf6']].filter(b=>p[b[0]]>0).forEach((b,k)=>{round(-174,top+50+k*22,74,18,9,b[2]);text(b[1]+' '+Math.ceil(p[b[0]]),-137,top+59+k*22,0,11)});
   if(state==='play'&&wait>0){text(Math.ceil(wait),0,30,0,72);text('Get ready',0,85,0,18)}
@@ -664,10 +678,10 @@ function draw(){
   g.restore();
   circle(q.jx,q.jy,52,'#0007');ring(q.jx,q.jy,52,'#fff6',2,1);circle(q.jx+p.sx*30*d,q.jy+p.sy*30*d,25,c);circle(q.jx+p.sx*30*d,q.jy+p.sy*30*d,14,'#fff4');
   circle(q.fx,q.fy,44,'#0007');circle(q.fx,q.fy,p.fire!==null?32:36,p.fire!==null?'#fff9':c);
-  const by=L(p.i)?45:H-45,br=L(p.i)?Math.PI:0;{const act=action(p);circle(156,by,22,'#000a');circle(156,by,19,act==='Sail'?'#555':act==='Board'||act==='Leave'||act==='Switch'?'#1e7fd0':'#4a7c3f');text(act,156,by,br,11);
-   const have=bank[p.i].g||0;circle(204,by,20,'#000a');circle(204,by,17,have?COL[p.i]:'#555');text('Guard',204,by-(L(p.i)?-4:4),br,9);text('×'+have,204,by+(L(p.i)?-7:7),br,9);
-   if(p.boat!==null){const y2=L(p.i)?95:H-95,lv=ships[p.boat].lv;circle(156,y2,22,'#000a');circle(156,y2,19,'#1e7fd0');text(p.deck?'Helm':'Deck',156,y2,br,11);
-    circle(204,y2,22,'#000a');circle(204,y2,19,lv<3&&bank[p.i].c>=upCost(p.boat)?'#d99a00':'#555');text(lv<3?'Up':'Max',204,y2-(L(p.i)?-5:5),br,10);if(lv<3)text('₹'+upCost(p.boat),204,y2+(L(p.i)?-7:7),br,9)}}
+  const by=L(p.i)?45:H-45,br=L(p.i)?Math.PI:0;{const act=action(p),A=btnAt(p,0),G=btnAt(p,1),D=btnAt(p,2),U=btnAt(p,3);circle(A.x,A.y,27,'#000a');circle(A.x,A.y,24,act==='Sail'?'#555':act==='Board'||act==='Leave'||act==='Switch'?'#1e7fd0':'#4a7c3f');text(act,A.x,A.y,br,11);
+   const have=bank[p.i].g||0;circle(G.x,G.y,27,'#000a');circle(G.x,G.y,24,have?COL[p.i]:'#555');text('Guard',G.x,G.y-(L(p.i)?-4:4),br,9);text('×'+have,G.x,G.y+(L(p.i)?-7:7),br,9);
+   if(p.boat!==null){const y2=L(p.i)?95:H-95,lv=ships[p.boat].lv;circle(D.x,D.y,27,'#000a');circle(D.x,D.y,24,'#1e7fd0');text(p.deck?'Helm':'Deck',D.x,D.y,br,11);
+    circle(U.x,U.y,27,'#000a');circle(U.x,U.y,24,lv<3&&bank[p.i].c>=upCost(p.boat)?'#d99a00':'#555');text(lv<3?'Up':'Max',U.x,U.y-(L(p.i)?-5:5),br,10);if(lv<3)text('₹'+upCost(p.boat),U.x,U.y+(L(p.i)?-7:7),br,9)}}
   if(note>0){round(90,L(p.i)?H/2-135:H/2+105,180,30,10,'#000b');text(msg,180,L(p.i)?H/2-120:H/2+120,br,15)}
   if(state==='play'&&inShop(p))GOODS.forEach(([n,cost],k)=>{const b=slot(p,k),r=L(p.i)?Math.PI:0;round(b.x-34,b.y-21,68,42,8,bank[p.i].c>=cost?'#f5c21bee':'#555a');text(n,b.x,b.y-(L(p.i)?-8:8),r,13);text('₹'+cost,b.x,b.y+(L(p.i)?-9:9),r,12)});
   ring(q.fx,q.fy,41,'#ffd34d',5,1-Math.max(0,p.cd)/p.v.cd);text('Fire',q.fx,q.fy,L(p.i)?Math.PI:0,18);
@@ -736,9 +750,9 @@ cv.addEventListener('pointerdown',e=>{
 
  const p=P[side(y)],q=pad(p.i);
  if(state==='play'&&inShop(p)){const k=GOODS.findIndex((_,k)=>{const b=slot(p,k);return Math.abs(x-b.x)<36&&Math.abs(y-b.y)<24});if(k>=0){buy(p,k);return}}
- const by=L(p.i)?45:H-45;if(Math.hypot(x-156,y-by)<23){toggle(p);return}
- if(Math.hypot(x-204,y-by)<23){place(p);return}
- if(p.boat!==null){const y2=L(p.i)?95:H-95;if(Math.hypot(x-156,y-y2)<23){deckToggle(p);return}if(Math.hypot(x-204,y-y2)<23){upShip(p);return}}
+ const by=L(p.i)?45:H-45;if(Math.hypot(x-btnAt(p,0).x,y-btnAt(p,0).y)<29){toggle(p);return}
+ if(Math.hypot(x-btnAt(p,1).x,y-btnAt(p,1).y)<29){place(p);return}
+ if(p.boat!==null){const y2=L(p.i)?95:H-95;if(Math.hypot(x-btnAt(p,2).x,y-btnAt(p,2).y)<29){deckToggle(p);return}if(Math.hypot(x-btnAt(p,3).x,y-btnAt(p,3).y)<29){upShip(p);return}}
  if(Math.hypot(x-q.fx,y-q.fy)<80)p.fire=e.pointerId;
  else if(Math.hypot(x-q.jx,y-q.jy)<110){p.stick=e.pointerId;move(p,x,y)}
 });
@@ -753,20 +767,21 @@ const $id=i=>document.getElementById(i),say=t=>$id('net').textContent=t,send=m=>
 const hideMenu=()=>{menu.style.display='none';try{AC=AC||new AudioContext();AC.resume();document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}};
 const snapshot=()=>({t:'s',P,shots,ships,guards,parked,cars,loot,items,train,fx,score,state,msg,wait,note,clock,bank});
 function apply(d){
- const mine=P&&P[1],keep=mine?{stick:mine.stick,fire:mine.fire,sx:mine.sx,sy:mine.sy}:{};
- ({P,shots,ships,guards,parked,cars,loot,items,train,fx,score,state,msg,wait,note,clock,bank}=d);Object.assign(P[1],keep);
+ const mine=P&&P[mi()],keep=mine?{stick:mine.stick,fire:mine.fire,sx:mine.sx,sy:mine.sy}:{};
+ ({P,shots,ships,guards,parked,cars,loot,items,train,fx,score,state,msg,wait,note,clock,bank}=d);Object.assign(P[mi()],keep);
  if(state==='menu'){menu.style.display='flex';say('Waiting for the host to start the next match')}
 }
-function startOnline(){ai=false;hideMenu();score=[0,0];spawn();send({t:'start',seed,pick})}
+let guest=null;
+function startOnline(){ai=false;N=mode?3:2;team=mode===1?[0,0,1]:mode===2?[0,1,2]:[0,1];hideMenu();pick[mode?2:1]=guest.pick;bank[mode?2:1]=guest.bank;score=[0,0,0];spawn();send({t:'start',seed,pick,N,team})}
 function wire(c){
  conn=c;
  c.on('data',raw=>{const d=JSON.parse(raw);
   if(net==='host'){
-   if(d.t==='hi'){pick[1]=d.pick;bank[1]=d.bank;startOnline()}
-   else if(P&&d.t==='in'){const p=P[1];p.sx=+d.sx||0;p.sy=+d.sy||0;p.fire=d.fire?'net':null}
-   else if(P&&d.t==='act'){const f={toggle,place,deckToggle,upShip,buy}[d.f];if(f)f(P[1],d.k)}
+   if(d.t==='hi'){guest=d;startOnline()}
+   else if(P&&d.t==='in'){const p=P[N-1];p.sx=+d.sx||0;p.sy=+d.sy||0;p.fire=d.fire?'net':null}
+   else if(P&&d.t==='act'){const f={toggle,place,deckToggle,upShip,buy}[d.f];if(f)f(P[N-1],d.k)}
   }else{
-   if(d.t==='start'){pick=d.pick;hideMenu();score=[0,0];spawn(d.seed);P[1].stick=P[1].fire=null}
+   if(d.t==='start'){pick=d.pick;N=d.N;team=d.team;hideMenu();score=[0,0,0];spawn(d.seed);P[mi()].stick=P[mi()].fire=null}
    else if(d.t==='s'&&P)apply(d);
   }});
  c.on('close',()=>{conn=null;state='menu';menu.style.display='flex';say('Connection lost. Reload the page on both phones.')});
@@ -787,12 +802,13 @@ $id('join').onclick=()=>{
  peer.on('open',()=>{const c=peer.connect('gali-battle-'+code);wire(c);c.on('open',()=>send({t:'hi',pick:pick[1],bank:bank[1]}))});
  peer.on('error',e=>say('Could not join ('+e.type+'). Check the code, then reload.'));
 };
+$id('mode').onclick=e=>{mode=(mode+1)%3;e.target.textContent=['Online: 1 v 1','Team: Red + Blue vs Green','Everyone vs everyone (3)'][mode]};
 const localGo=$id('go').onclick;
-$id('go').onclick=()=>{if(net==='join')return;if(net==='host'){if(conn)startOnline();else say('Waiting for your friend to join')}else localGo()};
+$id('go').onclick=()=>{if(net==='join')return;if(net==='host'){if(conn)startOnline();else say('Waiting for your friend to join')}else{N=2;team=[0,1];localGo()}};
 setInterval(()=>{
  if(!conn||!conn.open||!P)return;
  if(net==='host'){if(!(conn.dataChannel&&conn.dataChannel.bufferedAmount>60000))send(snapshot())}
- else send({t:'in',sx:P[1].sx,sy:P[1].sy,fire:P[1].fire!==null});
+ else{const q=P[mi()];send({t:'in',sx:q.sx,sy:q.sy,fire:q.fire!==null})}
 },60);
 const held=new Set();
 function keys(e,down){
