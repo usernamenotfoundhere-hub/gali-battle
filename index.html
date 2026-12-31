@@ -55,6 +55,12 @@ h3{margin:0;font-size:20px}
 <div class="pick"><button id="a0" aria-label="Previous vehicle">‹</button><canvas id="v0" width="300" height="180"></canvas><button id="b0" aria-label="Next vehicle">›</button></div>
 <h3 id="n0"></h3><p id="d0"></p><div class="stats" id="s0"></div></div>
 </div>
+<button id="cbtn" style="display:none;position:fixed;right:4px;top:50%;margin-top:-22px;z-index:6;padding:10px">Chat</button>
+<div id="toast" style="display:none;position:fixed;left:10%;right:10%;top:42%;z-index:6;background:#000c;border-radius:10px;padding:8px;text-align:center;pointer-events:none"></div>
+<div id="chat" style="display:none;position:fixed;left:8px;right:8px;top:8px;z-index:7;background:#171a22f2;border:1px solid #555b6b;border-radius:12px;padding:10px;user-select:text">
+<div id="log" style="max-height:130px;overflow:auto;font-size:14px;line-height:1.5;touch-action:pan-y"></div>
+<div id="quick" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0"></div>
+<div style="display:flex;gap:6px"><input id="msgin" maxlength="100" placeholder="Message" style="flex:1;min-width:0;font-size:16px;border-radius:8px"><button id="csend">Send</button><button id="cclose">Close</button></div></div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 const V=[
@@ -760,7 +766,7 @@ cv.addEventListener('pointermove',e=>{P&&P.forEach(p=>{if(p.stick===e.pointerId)
 function up(e){P&&P.forEach(p=>{if(p.stick===e.pointerId){p.stick=null;p.sx=p.sy=0}if(p.fire===e.pointerId)p.fire=null})}
 addEventListener('pointerup',up);addEventListener('pointercancel',up);
 addEventListener('contextmenu',e=>e.preventDefault());
-addEventListener('resize',()=>{resize()});
+addEventListener('resize',()=>{if(document.activeElement&&document.activeElement.id==='msgin')return;resize()});
 
 let conn=null,peer=null;
 const $id=i=>document.getElementById(i),say=t=>$id('net').textContent=t,send=m=>{if(conn&&conn.open)conn.send(JSON.stringify(m))};
@@ -773,9 +779,21 @@ function apply(d){
 }
 let guest=null;
 function startOnline(){ai=false;N=mode?3:2;team=mode===1?[0,0,1]:mode===2?[0,1,2]:[0,1];hideMenu();pick[mode?2:1]=guest.pick;bank[mode?2:1]=guest.bank;score=[0,0,0];spawn();send({t:'start',seed,pick,N,team})}
+let toastT;
+function addChat(who,text){
+ const d=document.createElement('div');d.textContent=who+': '+String(text).slice(0,100);const log=$id('log');log.appendChild(d);log.scrollTop=9999;
+ if($id('chat').style.display!=='block'){const t=$id('toast');t.textContent=d.textContent;t.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>t.style.display='none',3500)}
+}
+function say2(text){text=text.trim();if(!text||!conn||!conn.open)return;send({t:'chat',m:text});addChat('You',text)}
+$id('cbtn').onclick=()=>$id('chat').style.display='block';
+$id('cclose').onclick=()=>{$id('msgin').blur();$id('chat').style.display='none'};
+$id('csend').onclick=()=>{say2($id('msgin').value);$id('msgin').value=''};
+$id('msgin').onkeydown=e=>{if(e.key==='Enter')$id('csend').onclick()};
+['Ready?','Good game!','Wait','One more!','Haha'].forEach(q=>{const b=document.createElement('button');b.textContent=q;b.onclick=()=>say2(q);$id('quick').appendChild(b)});
 function wire(c){
  conn=c;
  c.on('data',raw=>{const d=JSON.parse(raw);
+  $id('cbtn').style.display='block';if(d.t==='chat'){addChat('Friend',d.m);return}
   if(net==='host'){
    if(d.t==='hi'){guest=d;startOnline()}
    else if(P&&d.t==='in'){const p=P[N-1];p.sx=+d.sx||0;p.sy=+d.sy||0;p.fire=d.fire?'net':null}
@@ -784,7 +802,8 @@ function wire(c){
    if(d.t==='start'){pick=d.pick;N=d.N;team=d.team;hideMenu();score=[0,0,0];spawn(d.seed);P[mi()].stick=P[mi()].fire=null}
    else if(d.t==='s'&&P)apply(d);
   }});
- c.on('close',()=>{conn=null;state='menu';menu.style.display='flex';say('Connection lost. Reload the page on both phones.')});
+ c.on('open',()=>$id('cbtn').style.display='block');
+ c.on('close',()=>{$id('cbtn').style.display='none';conn=null;state='menu';menu.style.display='flex';say('Connection lost. Reload the page on both phones.')});
 }
 $id('host').onclick=()=>{
  if(peer)return;const code=1000+Math.floor(Math.random()*9000);net='host';say('Setting up...');
